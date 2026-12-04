@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>Bubbly</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="tank"></canvas>
+
+  <div id="lid" class="drag">
+    <input id="newTodo" type="text" maxlength="80" placeholder="+ 할 일을 적고 Enter" spellcheck="false" autocomplete="off">
+  </div>
+
+  <ul id="list"></ul>
+  <div id="empty">남은 할 일이 없어요</div>
+
+  <div id="base" class="drag">
+    <button id="pin" class="ctl" title="항상 위에 표시">
+      <svg viewBox="0 0 24 24"><path d="M15 3l6 6-3 1-4 4 1 4-2 2-4-4-5 5-1-1 5-5-4-4 2-2 4 1 4-4z"/></svg>
+    </button>
+    <div id="plate"><span id="count">0</span><small>남은 할 일</small></div>
+    <button id="hide" class="ctl" title="트레이로 숨기기">
+      <svg viewBox="0 0 24 24"><path d="M5 12h14" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <script src="tank.js"></script>
+  <script src="todos.js"></script>
+</body>
+</html>
