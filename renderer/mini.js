@@ -58,8 +58,19 @@
   });
   document.getElementById('expand').addEventListener('click', () => window.bubbly.expand());
 
-  const fish = { x: 120, y: 44, dir: 1, face: 1, phase: 0 };
+  // 큰 수족관에서 물고기가 죽는 50%~66% 구간의 가운데
+  const DIE_AT = 0.58;
+  const pollutionY = () => Y1 - pollution * (Y1 - waterTop);
+  const fish = { x: 120, y: 44, dir: 1, face: 1, phase: 0, dead: false, flip: 0, deadY: 0 };
   let stoneTimer = 0;
+
+  function killFish(instant) {
+    fish.dead = true;
+    // 입력칸 아래쪽 바닥에 눕혀야 가려지지 않는다
+    fish.deadY = rand(Y1 - 8, Y1 - 6);
+    if (instant) { fish.flip = 1; fish.y = fish.deadY; }
+  }
+  if (pollution >= DIE_AT) killFish(true);
 
   function update(dt) {
     pollution += (pollutionTarget - pollution) * 0.01 * dt;
@@ -75,20 +86,32 @@
       b.y += b.vy * dt;
       if (b.y < waterTop + 2) bubbles.splice(i, 1);
     }
+    if (!fish.dead && pollution >= DIE_AT) killFish(false);
+    else if (fish.dead && pollution < DIE_AT - 0.03) fish.dead = false;
+
+    if (fish.dead) {
+      // 배를 위로 하고 오염된 물 속에 가라앉아 있다
+      fish.flip += (1 - fish.flip) * 0.04 * dt;
+      fish.y += (fish.deadY - fish.y) * 0.02 * dt;
+      return;
+    }
+    fish.flip += (0 - fish.flip) * 0.06 * dt;
     fish.face += (fish.dir - fish.face) * 0.1 * dt;
     fish.x += fish.dir * 0.45 * dt * Math.abs(fish.face);
     if ((fish.x > X1 - 14 && fish.dir > 0) || (fish.x < X0 + 14 && fish.dir < 0)) fish.dir *= -1;
     fish.phase += 0.25 * dt;
     // 물이 오염되면 위쪽 맑은 물로 피한다
-    const ty = Math.min(46, Y1 - pollution * (Y1 - waterTop) - 6);
+    const ty = Math.min(46, pollutionY() - 6);
     fish.y += (Math.max(waterTop + 5, ty) - fish.y) * 0.03 * dt;
   }
 
   function drawFish(t) {
     ctx.save();
-    ctx.translate(fish.x, fish.y + Math.sin(t * 1.3) * 0.8);
-    ctx.scale(fish.face * 0.8, 0.8);
-    const wag = Math.sin(fish.phase) * 0.35;
+    ctx.translate(fish.x, fish.y + Math.sin(t * (fish.dead ? 0.5 : 1.3)) * 0.8);
+    // flip 0→1: 몸이 뒤집혀 배가 위로
+    ctx.scale(fish.face * 0.8, 0.8 * (1 - 2 * fish.flip));
+    if (fish.flip > 0.01) ctx.filter = `saturate(${1 - fish.flip * 0.6}) sepia(${fish.flip * 0.45}) brightness(${1 - fish.flip * 0.15})`;
+    const wag = fish.dead ? 0 : Math.sin(fish.phase) * 0.35;
     ctx.save();
     ctx.translate(-9, 0);
     ctx.rotate(wag);
@@ -120,10 +143,22 @@
     ctx.fillStyle = '#3ff2ff';
     ctx.fillRect(-9, -1.9, 19, 1.7);
     ctx.restore();
-    ctx.beginPath();
-    ctx.arc(7, -0.8, 1.2, 0, TAU);
-    ctx.fillStyle = '#0b0b0b';
-    ctx.fill();
+    // 눈 (죽으면 X)
+    if (fish.flip > 0.5) {
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(5.8, -2);
+      ctx.lineTo(8.2, 0.4);
+      ctx.moveTo(8.2, -2);
+      ctx.lineTo(5.8, 0.4);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(7, -0.8, 1.2, 0, TAU);
+      ctx.fillStyle = '#0b0b0b';
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -206,11 +241,11 @@
     }
     ctx.globalCompositeOperation = 'source-over';
 
-    drawFish(t);
+    if (fish.flip < 0.5) drawFish(t);
 
     // 오염된 물
     if (pollution > 0.003) {
-      const py = Y1 - pollution * (Y1 - waterTop);
+      const py = pollutionY();
       const pg = ctx.createLinearGradient(0, py - 2, 0, Y1);
       pg.addColorStop(0, 'rgba(120,160,50,0.4)');
       pg.addColorStop(0.2, 'rgba(85,130,35,0.72)');
@@ -223,6 +258,8 @@
       ctx.closePath();
       ctx.fill();
     }
+    // 죽은 물고기는 탁한 물 위에 그려 잘 보이게 한다
+    if (fish.flip >= 0.5) drawFish(t);
 
     for (const b of bubbles) {
       ctx.strokeStyle = 'rgba(230,252,255,0.6)';
