@@ -13,6 +13,9 @@ let tray = null;
 let state = { todos: [], bounds: null, alwaysOnTop: false };
 let saveTimer = null;
 
+// 빌드된 exe는 productName으로 폴더가 바뀌므로 개발 실행과 같은 저장 위치를 쓰게 고정한다
+app.setPath('userData', path.join(app.getPath('appData'), 'bubblywidget'));
+
 const dataFile = () => path.join(app.getPath('userData'), 'bubbly.json');
 
 function loadState() {

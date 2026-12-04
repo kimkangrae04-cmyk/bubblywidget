@@ -6,12 +6,37 @@
   "author": "kimkangrae04-cmyk",
   "license": "MIT",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win zip"
   },
   "devDependencies": {
-    "electron": "^39.0.0"
+    "electron": "^39.0.0",
+    "electron-builder": "^26.18.0"
   },
   "allowScripts": {
     "electron@39.8.10": true
+  },
+  "build": {
+    "appId": "com.kimkangrae04.bubblywidget",
+    "productName": "Bubbly Widget",
+    "artifactName": "BubblyWidget-${version}-win-x64.${ext}",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "assets/**",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.png"
+    }
   }
 }

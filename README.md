@@ -18,6 +18,14 @@ npm start
 
 설치 후에는 `BubblyWidget.vbs`를 더블클릭하면 콘솔 창 없이 실행됩니다.
 
+### exe로 묶기
+
+```bash
+npm run dist
+```
+
+`dist/BubblyWidget-<버전>-win-x64.zip`이 만들어집니다. 압축을 풀고 `Bubbly Widget.exe`를 실행하면 됩니다.
+
 ## 사용법
 
 | 동작 | 방법 |
