@@ -11,9 +11,32 @@
 
   const save = () => window.bubbly.saveTodos(todos);
 
+  // 이전 버전에서 저장된 항목엔 추가 시각이 없으니 지금부터 센다
+  if (todos.some((t) => !t.created)) {
+    todos.forEach((t) => { t.created ??= Date.now(); });
+    save();
+  }
+
+  const OVERDUE_MS = 60 * 60 * 1000;
+
+  // 오염 비율 = 1시간 넘게 남은 할 일 수 / 전체 할 일 수
+  function refreshPollution() {
+    const now = Date.now();
+    let overdue = 0;
+    for (const li of list.children) {
+      const todo = todos.find((t) => t.id === li.dataset.id);
+      if (!todo) continue;
+      const late = now - todo.created >= OVERDUE_MS;
+      li.classList.toggle('overdue', late);
+      if (late) overdue++;
+    }
+    window.tankSetPollution(todos.length ? overdue / todos.length : 0);
+  }
+
   function refreshMeta() {
     count.textContent = todos.length;
     empty.classList.toggle('hidden', todos.length > 0);
+    refreshPollution();
   }
 
   function makeItem(todo, animate) {
@@ -99,7 +122,7 @@
     if (e.key !== 'Enter' || e.isComposing) return;
     const text = input.value.trim();
     if (!text) return;
-    const todo = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text };
+    const todo = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, created: Date.now() };
     todos.push(todo);
     list.append(makeItem(todo, true));
     list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
@@ -116,4 +139,5 @@
 
   todos.forEach((t) => list.append(makeItem(t, false)));
   refreshMeta();
+  setInterval(refreshPollution, 30 * 1000);
 })();

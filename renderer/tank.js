@@ -174,23 +174,127 @@
   }));
   fish.forEach((f) => (f.face = f.dir));
 
+  // ── 오염 ─────────────────────────────────────────
+  // 0~1: 수조 물 높이 중 바닥부터 오염된 비율
+  let pollution = 0, pollutionTarget = 0, pollutionInit = false;
+  const DIE_FROM = 0.5, DIE_ALL = 0.66;
+  const pollutionY = () => botY - pollution * (botY - waterY);
+
+  // 몇 마리는 위쪽 맑은 물로 도망쳐 살아남고, 나머지는 죽는 오염도를
+  // 50%~66% 사이로 흩어 놓아 하나씩 쓰러지게 한다
+  const SURVIVORS = 2;
+  fish
+    .map((f) => [Math.random(), f])
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([, f], i, arr) => {
+      const victims = arr.length - SURVIVORS;
+      f.deathAt = i < victims ? DIE_FROM + (DIE_ALL - DIE_FROM) * (i / (victims - 1)) : Infinity;
+      f.dead = false;
+      f.flip = 0;
+    });
+
+  // 죽은 물고기는 오염된 물 속에 가라앉아 있다
+  const deadSpot = () => rand(Math.min(gravelY - 10, pollutionY() + 18), gravelY - 8);
+
+  const algae = Array.from({ length: 70 }, () => ({
+    x: rand(L + 6, R - 6), u: Math.random(), r: rand(0.6, 1.8), p: rand(0, TAU),
+  }));
+
+  // todos.js가 호출: 1시간 지난 할 일 비율
+  window.tankSetPollution = (f) => {
+    pollutionTarget = Math.min(1, Math.max(0, f));
+    if (!pollutionInit) {
+      pollutionInit = true;
+      pollution = pollutionTarget;
+      fish.forEach((fi) => {
+        fi.dead = pollution >= fi.deathAt;
+        fi.flip = fi.dead ? 1 : 0;
+        if (fi.dead) fi.y = fi.deadY = deadSpot();
+      });
+    }
+  };
+
+  function cleanRange() {
+    const top = waterY + 34;
+    const bottom = Math.min(gravelY - 30, pollutionY() - 18);
+    return [top, Math.max(top, bottom)];
+  }
+
   function updateFish(f, dt) {
+    if (!f.dead && pollution >= f.deathAt) {
+      f.dead = true;
+      f.deadY = deadSpot();
+    } else if (f.dead && pollution < f.deathAt - 0.03) f.dead = false;
+
+    if (f.dead) {
+      // 배를 위로 하고 오염된 물 속에서 천천히 흔들린다
+      f.flip += (1 - f.flip) * 0.04 * dt;
+      f.face += ((f.face >= 0 ? 1 : -1) - f.face) * 0.1 * dt;
+      f.y += (f.deadY + Math.sin(performance.now() / 1800 + f.phase) * 2 - f.y) * 0.01 * dt;
+      f.x += Math.sin(performance.now() / 2500 + f.phase) * 0.04 * dt;
+      return;
+    }
+    f.flip += (0 - f.flip) * 0.06 * dt;
+
+    const [top, bottom] = cleanRange();
+    if (f.ty > bottom || f.ty < top) f.ty = rand(top, bottom);
+    const fleeing = f.y > bottom + 2;
     f.face += (f.dir - f.face) * 0.1 * dt;
-    f.x += f.dir * f.speed * dt * Math.abs(f.face);
-    f.y += (f.ty - f.y) * 0.008 * dt + Math.sin(performance.now() / 700 + f.phase) * 0.05;
+    f.x += f.dir * f.speed * dt * Math.abs(f.face) * (fleeing ? 2.4 : 1);
+    f.y += (f.ty - f.y) * (fleeing ? 0.05 : 0.008) * dt + Math.sin(performance.now() / 700 + f.phase) * 0.05;
     const margin = 30 + (1 - f.z) * 14;
     if ((f.x > R - margin && f.dir > 0) || (f.x < L + margin && f.dir < 0) || Math.random() < 0.0015 * dt) f.dir *= -1;
-    if (Math.random() < 0.006 * dt) f.ty = rand(waterY + 40, gravelY - 30);
+    if (Math.random() < 0.006 * dt) f.ty = rand(top, bottom);
     f.z = Math.min(1, Math.max(0, f.z + rand(-0.01, 0.01)));
+  }
+
+  function drawPollution(t) {
+    if (pollution < 0.003) return;
+    const py = pollutionY() + Math.sin(t * 0.7) * 1.2;
+    cylinder(ctx, cx, rx - 1.5, ry, py, botY);
+    const g = ctx.createLinearGradient(0, py - ry, 0, botY + ry);
+    g.addColorStop(0, 'rgba(120,160,50,0.35)');
+    g.addColorStop(0.12, 'rgba(90,135,35,0.68)');
+    g.addColorStop(0.5, 'rgba(65,100,28,0.8)');
+    g.addColorStop(1, 'rgba(38,58,18,0.92)');
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    // 오염층 경계면: 일렁이는 앞쪽 가장자리
+    ctx.beginPath();
+    ctx.ellipse(cx, py, rx - 1.5, ry, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(150,190,70,0.16)';
+    ctx.fill();
+    ctx.beginPath();
+    for (let x = L; x <= R; x += 4) {
+      const k = (x - cx) / rx;
+      const y = py + ry * Math.sqrt(Math.max(0, 1 - k * k)) + Math.sin(x * 0.05 + t * 1.1) * 1.5;
+      x === L ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = 'rgba(175,215,90,0.4)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    // 떠다니는 이끼 부스러기
+    const h = botY + ry - py;
+    for (const a of algae) {
+      const y = py + 6 + a.u * (h - 6) + Math.sin(t * 0.4 + a.p) * 3;
+      ctx.fillStyle = 'rgba(160,190,80,0.45)';
+      ctx.beginPath();
+      ctx.arc(a.x + Math.sin(t * 0.3 + a.p) * 4, y, a.r, 0, TAU);
+      ctx.fill();
+    }
   }
 
   function drawFish(f, t) {
     const s = f.size * (0.72 + 0.35 * f.z);
     ctx.save();
     ctx.translate(f.x, f.y);
-    ctx.scale(f.face * s, s);
+    // flip 0→1: 몸이 뒤집혀 배가 위로
+    ctx.scale(f.face * s, s * (1 - 2 * f.flip));
     ctx.globalAlpha = 0.6 + 0.4 * f.z;
-    const wag = Math.sin(t * (6 + f.speed * 6) + f.phase) * 0.35;
+    if (f.flip > 0.01) ctx.filter = `saturate(${1 - f.flip * 0.6}) sepia(${f.flip * 0.45}) brightness(${1 - f.flip * 0.15})`;
+    const wag = f.dead ? 0 : Math.sin(t * (6 + f.speed * 6) + f.phase) * 0.35;
 
     // 꼬리
     ctx.save();
@@ -243,15 +347,26 @@
     ctx.fillStyle = f.fin;
     ctx.fill();
 
-    // 눈
-    ctx.beginPath();
-    ctx.arc(7, -0.8, 1.25, 0, TAU);
-    ctx.fillStyle = '#0b0b0b';
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(7.4, -1.2, 0.4, 0, TAU);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
+    // 눈 (죽으면 X)
+    if (f.flip > 0.5) {
+      ctx.strokeStyle = '#111';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(5.8, -2);
+      ctx.lineTo(8.2, 0.4);
+      ctx.moveTo(8.2, -2);
+      ctx.lineTo(5.8, 0.4);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(7, -0.8, 1.25, 0, TAU);
+      ctx.fillStyle = '#0b0b0b';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(7.4, -1.2, 0.4, 0, TAU);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -397,15 +512,19 @@
     }
     ctx.globalCompositeOperation = 'source-over';
 
-    fish.filter((f) => f.z < 0.5).forEach((f) => drawFish(f, t));
+    const alive = fish.filter((f) => f.flip < 0.5);
+    alive.filter((f) => f.z < 0.5).forEach((f) => drawFish(f, t));
     for (const m of motes) {
       ctx.fillStyle = `rgba(230,250,240,${m.a})`;
       ctx.beginPath();
       ctx.arc(m.x, m.y, m.r, 0, TAU);
       ctx.fill();
     }
-    fish.filter((f) => f.z >= 0.5).forEach((f) => drawFish(f, t));
+    alive.filter((f) => f.z >= 0.5).forEach((f) => drawFish(f, t));
     front.forEach((p) => drawPlant(p, t));
+    drawPollution(t);
+    // 죽은 물고기는 탁한 물 위에 그려 잘 보이게 한다 (색은 drawFish에서 탁하게)
+    fish.filter((f) => f.flip >= 0.5).forEach((f) => drawFish(f, t));
     bubbles.forEach(drawBubble);
 
     // 원통 곡면 음영 (가장자리일수록 어둡고 푸르게)
@@ -533,6 +652,7 @@
     if (ts - last < 32) return;
     const dt = Math.min(ts - last, 100) / 16.67;
     last = ts;
+    pollution += (pollutionTarget - pollution) * 0.004 * dt;
     updateBubbles(dt);
     fish.forEach((f) => updateFish(f, dt));
     draw(ts / 1000);
