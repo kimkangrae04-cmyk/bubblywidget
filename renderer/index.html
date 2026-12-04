@@ -10,17 +10,36 @@
   <canvas id="tank"></canvas>
 
   <div id="lid" class="drag">
-    <input id="newTodo" type="text" maxlength="80" placeholder="+ 할 일을 적고 Enter" spellcheck="false" autocomplete="off">
-    <button id="info" aria-label="조작법">i</button>
+    <input id="newTodo" type="text" maxlength="80" placeholder="할 일을 적고 Enter ↵" spellcheck="false" autocomplete="off">
+    <button id="menuBtn" class="lidbtn" aria-label="고급 작업">
+      <svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+      <span id="updateDot"></span>
+    </button>
+    <div id="menu" hidden>
+      <h3>고급 작업</h3>
+      <div class="row">
+        <div class="col"><span>업데이트</span><small id="updStatus">현재 버전 확인 중…</small></div>
+        <button id="updBtn" class="act">업데이트</button>
+      </div>
+      <div id="updBar"><i></i></div>
+      <label class="row"><span>자동 업데이트<small>실행할 때 새 버전이 있으면 바로 설치</small></span><input type="checkbox" id="optAutoUpdate"><i class="sw"></i></label>
+      <label class="row"><span>항상 위에 표시</span><input type="checkbox" id="optTop"><i class="sw"></i></label>
+      <label class="row"><span>Windows 시작 시 실행</span><input type="checkbox" id="optAutoStart"><i class="sw"></i></label>
+      <div class="links">
+        <button id="openData">저장 폴더 열기</button>
+        <button id="quitApp">종료</button>
+      </div>
+    </div>
+    <button id="info" class="lidbtn" aria-label="조작법">i</button>
     <div id="help">
       <h3>조작법</h3>
       <dl>
-        <dt>추가</dt><dd>뚜껑 입력칸에 쓰고 <kbd>Enter</kbd></dd>
+        <dt>추가</dt><dd>뚜껑 윗면 입력칸에 쓰고 <kbd>Enter</kbd></dd>
         <dt>완료</dt><dd>왼쪽 동그란 거품 클릭</dd>
         <dt>수정</dt><dd>글자 더블클릭 → <kbd>Enter</kbd> 저장 · <kbd>Esc</kbd> 취소</dd>
         <dt>삭제</dt><dd>항목에 마우스를 올리고 <kbd>×</kbd></dd>
         <dt>이동</dt><dd>뚜껑이나 받침대를 드래그</dd>
-        <dt>버튼</dt><dd>핀: 항상 위에 표시 · <kbd>—</kbd>: 미니 위젯으로 접기</dd>
+        <dt>버튼</dt><dd>뚜껑 <kbd>≡</kbd>: 고급 작업(업데이트 등) · 핀: 항상 위 · <kbd>—</kbd>: 미니 위젯으로 접기</dd>
         <dt>미니</dt><dd>화면 오른쪽 아래에서 바로 입력 · <kbd>⤢</kbd>로 다시 펼치기</dd>
         <dt>트레이</dt><dd>아이콘 클릭: 큰 수족관/미니 전환 · 우클릭: 시작 시 실행, 종료</dd>
       </dl>
@@ -43,5 +62,6 @@
 
   <script src="tank.js"></script>
   <script src="todos.js"></script>
+  <script src="menu.js"></script>
 </body>
 </html>

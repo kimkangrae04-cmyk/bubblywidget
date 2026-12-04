@@ -1,6 +1,7 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, nativeImage, screen, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { checkForUpdate, installUpdate } = require('./updater');
 
 const WIN_W = 340;
 const WIN_H = 580;
@@ -10,7 +11,7 @@ const MINI_H = 84;
 let win = null;
 let mini = null;
 let tray = null;
-let state = { todos: [], bounds: null, alwaysOnTop: false };
+let state = { todos: [], bounds: null, alwaysOnTop: false, autoUpdate: true };
 let saveTimer = null;
 
 // 빌드된 exe는 productName으로 폴더가 바뀌므로 개발 실행과 같은 저장 위치를 쓰게 고정한다
@@ -26,12 +27,52 @@ function loadState() {
   }
 }
 
+function writeState() {
+  fs.mkdirSync(path.dirname(dataFile()), { recursive: true });
+  fs.writeFileSync(dataFile(), JSON.stringify(state, null, 2));
+}
+
 function saveState() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    fs.mkdirSync(path.dirname(dataFile()), { recursive: true });
-    fs.writeFileSync(dataFile(), JSON.stringify(state, null, 2));
-  }, 200);
+  saveTimer = setTimeout(writeState, 200);
+}
+
+// 업데이트 등으로 바로 종료될 때 아직 안 쓴 변경을 잃지 않게 한다
+app.on('before-quit', () => {
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    writeState();
+  }
+});
+
+let updating = false;
+
+// 버튼 한 번: 확인 → 새 버전이 있으면 내려받아 설치 후 재시작
+async function runUpdate() {
+  if (updating) return { status: 'installing' };
+  try {
+    const info = await checkForUpdate();
+    if (!info.available) return { status: 'latest', current: info.current };
+    if (!app.isPackaged) return { status: 'error', message: `v${info.latest}이 있지만 개발 모드라 git pull로 받아야 해요` };
+    updating = true;
+    await installUpdate(info, (percent) => win.webContents.send('update-progress', { percent, latest: info.latest }));
+    return { status: 'installing' };
+  } catch (e) {
+    updating = false;
+    return { status: 'error', message: `업데이트 실패: ${e.message}` };
+  }
+}
+
+// 실행 직후엔 자동 업데이트 설정에 따라 바로 설치, 주기 확인은 ≡에 점만 표시
+async function backgroundCheck(installNow) {
+  try {
+    const info = await checkForUpdate();
+    if (!info.available) return;
+    if (installNow && state.autoUpdate && app.isPackaged) await runUpdate();
+    else win.webContents.send('update-available', info.latest);
+  } catch {
+    // 오프라인 등: 다음 확인 때 다시 시도
+  }
 }
 
 function initialPosition() {
@@ -157,6 +198,8 @@ if (!app.requestSingleInstanceLock()) {
     tray.setToolTip('Bubbly 할 일 수족관');
     tray.on('click', toggleWindow);
     buildTrayMenu();
+    setTimeout(() => backgroundCheck(true), 5000);
+    setInterval(() => backgroundCheck(false), 6 * 60 * 60 * 1000);
   });
 
   app.on('window-all-closed', () => app.quit());
@@ -178,3 +221,24 @@ ipcMain.on('todos:add', (_e, text) => {
 ipcMain.on('win:hide', hideMain);
 ipcMain.on('mini:expand', showMain);
 ipcMain.on('win:toggle-pin', () => setAlwaysOnTop(!state.alwaysOnTop));
+
+ipcMain.handle('settings:get', () => ({
+  version: app.getVersion(),
+  autoUpdate: state.autoUpdate,
+  alwaysOnTop: state.alwaysOnTop,
+  autoStart: getAutoStart(),
+}));
+ipcMain.on('settings:set', (_e, key, value) => {
+  if (key === 'autoUpdate') {
+    state.autoUpdate = value;
+    saveState();
+  } else if (key === 'alwaysOnTop') {
+    setAlwaysOnTop(value);
+  } else if (key === 'autoStart') {
+    setAutoStart(value);
+    buildTrayMenu();
+  }
+});
+ipcMain.handle('update:run', runUpdate);
+ipcMain.on('app:open-data', () => shell.openPath(app.getPath('userData')));
+ipcMain.on('app:quit', () => app.quit());

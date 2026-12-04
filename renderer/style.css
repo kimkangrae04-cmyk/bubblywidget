@@ -17,35 +17,132 @@ input, button, #list { -webkit-app-region: no-drag; }
 /* ── 뚜껑: 입력칸 ─────────────────────────── */
 #lid { position: absolute; left: 20px; top: 16px; width: 300px; height: 82px; }
 
+/* 뚜껑 윗면 전체를 쓰는 넓은 입력칸 */
 #newTodo {
   position: absolute;
-  left: 42px; top: 52px;
-  width: 216px; height: 26px;
-  padding: 0 14px;
-  border-radius: 13px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: linear-gradient(rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.3));
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.8), 0 1px 0 rgba(255, 255, 255, 0.08);
+  left: 34px; top: 8px;
+  width: 232px; height: 32px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.35));
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.85), 0 1px 0 rgba(255, 255, 255, 0.1);
   color: #e3f7ff;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   outline: none;
   transition: box-shadow 0.2s;
 }
-#info {
+/* 뚜껑 옆면 왼쪽 ≡, 오른쪽 끝 i */
+.lidbtn {
   position: absolute;
-  left: 236px; top: 15px;
-  width: 18px; height: 18px;
+  width: 22px; height: 22px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   background: radial-gradient(circle at 35% 30%, #4a545e, #1a1f24);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.15);
   color: rgba(200, 235, 250, 0.7);
-  font: italic 600 11px/16px Georgia, serif;
-  cursor: help;
+  cursor: pointer;
   transition: color 0.15s, box-shadow 0.15s;
 }
-#info:hover { color: #bff0ff; box-shadow: 0 0 8px rgba(90, 210, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.lidbtn:hover, .lidbtn.open { color: #bff0ff; box-shadow: 0 0 8px rgba(90, 210, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.15); }
+#menuBtn { left: 20px; top: 44px; display: grid; place-items: center; }
+#menuBtn svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+#info { left: 260px; top: 44px; font: italic 600 12px/20px Georgia, serif; cursor: help; }
+
+/* 새 버전이 있으면 ≡ 위에 점 */
+#updateDot {
+  position: absolute;
+  right: -2px; top: -2px;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #4fe08a;
+  box-shadow: 0 0 6px #4fe08a;
+  display: none;
+}
+#updateDot.on { display: block; }
+
+#menu {
+  position: absolute;
+  left: 6px; top: 86px;
+  width: 288px;
+  padding: 12px 14px 10px;
+  border-radius: 12px;
+  background: rgb(12, 20, 27);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  color: rgba(225, 240, 248, 0.9);
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+  animation: menuIn 0.16s ease-out;
+}
+#menu[hidden] { display: none; }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px); } }
+#menu h3 { font-size: 12px; font-weight: 600; color: #9fe6ff; margin-bottom: 6px; }
+#menu .row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+}
+#menu h3 + .row { border-top: none; cursor: default; }
+#menu small { display: block; color: rgba(170, 200, 215, 0.55); font-size: 10.5px; margin-top: 1px; }
+#menu .col { min-width: 0; }
+
+#updBtn {
+  flex: none;
+  padding: 5px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(120, 220, 255, 0.4);
+  background: linear-gradient(rgba(70, 170, 210, 0.45), rgba(30, 110, 150, 0.45));
+  color: #e8fbff;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#updBtn:hover { box-shadow: 0 0 10px rgba(90, 210, 255, 0.5); }
+#updBtn.new { border-color: rgba(110, 240, 160, 0.6); background: linear-gradient(rgba(70, 200, 120, 0.55), rgba(30, 130, 80, 0.55)); }
+#updBtn:disabled { opacity: 0.5; cursor: default; box-shadow: none; }
+
+#updBar { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; display: none; margin-bottom: 4px; }
+#updBar.on { display: block; }
+#updBar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #5fd3ff, #7ff0b0); transition: width 0.2s; }
+
+#menu input[type="checkbox"] { display: none; }
+.sw {
+  flex: none;
+  position: relative;
+  width: 30px; height: 16px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.15s;
+}
+.sw::after {
+  content: "";
+  position: absolute;
+  left: 2px; top: 2px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #cfe3ea;
+  transition: transform 0.15s;
+}
+#menu input:checked + .sw { background: rgba(80, 200, 255, 0.6); }
+#menu input:checked + .sw::after { transform: translateX(14px); background: #fff; }
+
+#menu .links { display: flex; justify-content: space-between; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+#menu .links button {
+  border: none;
+  background: none;
+  color: rgba(180, 215, 230, 0.7);
+  font: inherit;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+#menu .links button:hover { color: #fff; }
+#quitApp:hover { color: #ff9a9a !important; }
 
 #lid { z-index: 5; }
 #help {

@@ -1,6 +1,6 @@
 {
   "name": "bubblywidget",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "원통 수족관 모양의 바탕화면 할 일 위젯",
   "main": "main.js",
   "author": "kimkangrae04-cmyk",
@@ -23,6 +23,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "updater.js",
       "renderer/**",
       "assets/**",
       "package.json"
