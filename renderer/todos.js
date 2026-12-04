@@ -26,9 +26,16 @@
     for (const li of list.children) {
       const todo = todos.find((t) => t.id === li.dataset.id);
       if (!todo) continue;
-      const late = now - todo.created >= OVERDUE_MS;
+      const elapsed = now - todo.created;
+      const late = elapsed >= OVERDUE_MS;
       li.classList.toggle('overdue', late);
-      if (late) overdue++;
+      if (late) {
+        overdue++;
+        // 1시간 → 0, 24시간 이상 → 1 (로그 스케일로 이끼가 점점 짙어진다)
+        const hours = elapsed / OVERDUE_MS;
+        li.style.setProperty('--age', Math.min(1, Math.log(hours) / Math.log(24)).toFixed(3));
+        li.querySelector('.age').textContent = hours < 24 ? `${Math.floor(hours)}시간 지남` : `${Math.floor(hours / 24)}일 지남`;
+      }
     }
     window.tankSetPollution(todos.length ? overdue / todos.length : 0);
   }
@@ -62,6 +69,9 @@
     text.title = '더블클릭해서 수정';
     text.addEventListener('dblclick', () => startEdit(todo, text));
 
+    const age = document.createElement('span');
+    age.className = 'age';
+
     const del = document.createElement('button');
     del.className = 'del';
     del.title = '삭제';
@@ -73,7 +83,7 @@
       refreshMeta();
     });
 
-    pill.append(check, text, del);
+    pill.append(check, text, age, del);
     li.append(pill);
     return li;
   }
