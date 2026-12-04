@@ -1,4 +1,4 @@
-// 할 일 목록: 추가 / 완료(거품으로 터짐) / 삭제 / 더블클릭 수정
+// 할 일 목록: 추가 / 거품 클릭 → 마감 설정·완료 / 삭제 / 더블클릭 수정
 (async () => {
   const list = document.getElementById('list');
   const input = document.getElementById('newTodo');
@@ -17,27 +17,54 @@
     save();
   }
 
-  const OVERDUE_MS = 60 * 60 * 1000;
+  const HOUR = 60 * 60 * 1000;
+  // 마감을 따로 정하지 않으면 추가하고 1시간 뒤가 마감
+  const dueOf = (t) => t.due ?? t.created + HOUR;
 
-  // 오염 비율 = 1시간 넘게 남은 할 일 수 / 전체 할 일 수
+  const pad = (n) => String(n).padStart(2, '0');
+  const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
+  const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+  function fmtWhen(ts) {
+    const d = new Date(ts);
+    const days = Math.round((dayStart(d) - dayStart(new Date())) / 86400000);
+    const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (days === 0) return `오늘 ${hm}`;
+    if (days === 1) return `내일 ${hm}`;
+    return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]}) ${hm}`;
+  }
+
+  function fmtSpan(ms) {
+    const m = Math.floor(ms / 60000);
+    if (m < 60) return `${Math.max(1, m)}분`;
+    const h = Math.floor(m / 60);
+    return h < 24 ? `${h}시간` : `${Math.floor(h / 24)}일`;
+  }
+
+  // 오염 비율 = 마감이 지난 할 일 수 / 전체 할 일 수
   function refreshPollution() {
     const now = Date.now();
     let overdue = 0;
     for (const li of list.children) {
       const todo = todos.find((t) => t.id === li.dataset.id);
       if (!todo) continue;
-      const elapsed = now - todo.created;
-      const late = elapsed >= OVERDUE_MS;
+      const due = dueOf(todo);
+      const late = now >= due;
+      const badge = li.querySelector('.age');
       li.classList.toggle('overdue', late);
+      li.classList.toggle('scheduled', !late && todo.due != null);
       if (late) {
         overdue++;
-        // 1시간 → 0, 24시간 이상 → 1 (로그 스케일로 이끼가 점점 짙어진다)
-        const hours = elapsed / OVERDUE_MS;
-        li.style.setProperty('--age', Math.min(1, Math.log(hours) / Math.log(24)).toFixed(3));
-        li.querySelector('.age').textContent = hours < 24 ? `${Math.floor(hours)}시간 지남` : `${Math.floor(hours / 24)}일 지남`;
+        // 마감 직후 → 0, 하루 지나면 1 (로그 스케일로 이끼가 점점 짙어진다)
+        const hours = (now - due) / HOUR;
+        li.style.setProperty('--age', Math.min(1, Math.log1p(hours) / Math.log(25)).toFixed(3));
+        badge.textContent = `${fmtSpan(now - due)} 지남`;
+      } else if (todo.due != null) {
+        badge.textContent = `~${fmtWhen(due)}`;
       }
     }
     window.tankSetPollution(todos.length ? overdue / todos.length : 0);
+    if (popTodo) fillPop();
   }
 
   function refreshMeta() {
@@ -60,8 +87,11 @@
 
     const check = document.createElement('button');
     check.className = 'check';
-    check.title = '완료';
-    check.addEventListener('click', () => complete(todo.id, li));
+    check.title = '마감 정하기 / 완료';
+    check.addEventListener('click', () => {
+      if (popTodo === todo) closePop();
+      else openPop(todo, li);
+    });
 
     const text = document.createElement('span');
     text.className = 'text';
@@ -77,6 +107,7 @@
     del.title = '삭제';
     del.textContent = '×';
     del.addEventListener('click', () => {
+      if (popTodo === todo) closePop();
       todos = todos.filter((t) => t.id !== todo.id);
       li.remove();
       save();
@@ -112,6 +143,8 @@
     if (li.classList.contains('popping')) return;
     const r = li.getBoundingClientRect();
     window.tankBurst(r.left + r.width / 2, r.top + r.height / 2);
+    // 시작할 때 불러온 항목은 등장 애니메이션을 inline으로 꺼 두었으니 풀어 줘야 터지는 애니메이션이 돈다
+    li.style.animation = '';
     li.classList.add('popping');
     todos = todos.filter((t) => t.id !== id);
     save();
@@ -127,6 +160,87 @@
       setTimeout(() => li.remove(), 320);
     }, { once: true });
   }
+
+  // ── 마감 설정 창 ─────────────────────────────────
+  const pop = document.getElementById('duePop');
+  const dpTitle = document.getElementById('dpTitle');
+  const dpDate = document.getElementById('dpDate');
+  const dpTime = document.getElementById('dpTime');
+  const dpNow = document.getElementById('dpNow');
+  let popTodo = null;
+  let popLi = null;
+
+  function fillPop() {
+    const due = dueOf(popTodo);
+    const d = new Date(due);
+    dpTitle.textContent = popTodo.text;
+    if (document.activeElement !== dpDate) dpDate.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (document.activeElement !== dpTime) dpTime.value = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    const left = due - Date.now();
+    dpNow.textContent = `마감 ${fmtWhen(due)} · ${left > 0 ? `${fmtSpan(left)} 남음` : `${fmtSpan(-left)} 지남`}`
+      + (popTodo.due == null ? ' (기본: 추가 후 1시간)' : '');
+    dpNow.classList.toggle('late', left <= 0);
+    const now = new Date();
+    pop.querySelector('[data-q="today18"]').disabled = now.getHours() >= 18;
+  }
+
+  function openPop(todo, li) {
+    popTodo = todo;
+    popLi = li;
+    fillPop();
+    pop.hidden = false;
+    const r = li.getBoundingClientRect();
+    pop.style.top = `${Math.min(Math.max(r.bottom + 6, 112), 576 - pop.offsetHeight - 40)}px`;
+  }
+
+  function closePop() {
+    pop.hidden = true;
+    popTodo = null;
+    popLi = null;
+  }
+
+  function setDue(ts) {
+    popTodo.due = ts;
+    save();
+    refreshPollution();
+  }
+
+  pop.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => {
+    const now = new Date();
+    const at = (days, h) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + days, h, 0).getTime();
+    const q = b.dataset.q;
+    if (q === '1h') setDue(Date.now() + HOUR);
+    else if (q === '3h') setDue(Date.now() + 3 * HOUR);
+    else if (q === 'today18') setDue(at(0, 18));
+    else if (q === 'tom9') setDue(at(1, 9));
+    else if (q === 'week') setDue(at(7, now.getHours()) + now.getMinutes() * 60000);
+  }));
+
+  const applyInputs = () => {
+    if (!dpDate.value || !dpTime.value) return;
+    const [y, mo, d] = dpDate.value.split('-').map(Number);
+    const [h, mi] = dpTime.value.split(':').map(Number);
+    setDue(new Date(y, mo - 1, d, h, mi).getTime());
+  };
+  dpDate.addEventListener('change', applyInputs);
+  dpTime.addEventListener('change', applyInputs);
+
+  document.getElementById('dpReset').addEventListener('click', () => {
+    delete popTodo.due;
+    save();
+    refreshPollution();
+  });
+  document.getElementById('dpDone').addEventListener('click', () => {
+    const li = popLi;
+    const id = popTodo.id;
+    closePop();
+    complete(id, li);
+  });
+
+  document.addEventListener('mousedown', (e) => {
+    if (popTodo && !pop.contains(e.target) && !e.target.closest('.check')) closePop();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popTodo) closePop(); });
 
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;

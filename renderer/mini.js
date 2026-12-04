@@ -20,10 +20,10 @@
   let pollution = 0, pollutionTarget = 0;
   const OVERDUE_MS = 60 * 60 * 1000;
 
-  // 큰 수족관과 같은 규칙: 1시간 넘게 남은 할 일 비율
+  // 큰 수족관과 같은 규칙: 마감(기본: 추가 후 1시간)이 지난 할 일 비율
   function refresh(bump) {
     const now = Date.now();
-    const overdue = todos.filter((t) => now - t.created >= OVERDUE_MS).length;
+    const overdue = todos.filter((t) => now >= (t.due ?? t.created + OVERDUE_MS)).length;
     pollutionTarget = todos.length ? overdue / todos.length : 0;
     if (count.textContent !== String(todos.length) && bump) {
       count.classList.remove('bump');

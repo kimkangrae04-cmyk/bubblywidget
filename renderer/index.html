@@ -35,7 +35,8 @@
       <h3>조작법</h3>
       <dl>
         <dt>추가</dt><dd>뚜껑 윗면 입력칸에 쓰고 <kbd>Enter</kbd></dd>
-        <dt>완료</dt><dd>왼쪽 동그란 거품 클릭</dd>
+        <dt>마감</dt><dd>왼쪽 동그란 거품 클릭 → 마감 날짜·시각 정하기</dd>
+        <dt>완료</dt><dd>거품 클릭 → 창 아래 <kbd>완료</kbd></dd>
         <dt>수정</dt><dd>글자 더블클릭 → <kbd>Enter</kbd> 저장 · <kbd>Esc</kbd> 취소</dd>
         <dt>삭제</dt><dd>항목에 마우스를 올리고 <kbd>×</kbd></dd>
         <dt>이동</dt><dd>뚜껑이나 받침대를 드래그</dd>
@@ -43,11 +44,31 @@
         <dt>미니</dt><dd>화면 오른쪽 아래에서 바로 입력 · <kbd>⤢</kbd>로 다시 펼치기</dd>
         <dt>트레이</dt><dd>아이콘 클릭: 큰 수족관/미니 전환 · 우클릭: 시작 시 실행, 종료</dd>
       </dl>
-      <p>추가한 지 <b>1시간</b>이 지난 할 일이 있으면 물이 바닥부터 초록색으로 오염돼요. 물고기는 위쪽 맑은 물로 도망치지만, 오염이 50%를 넘으면 하나씩 죽고 66%가 되면 위로 도망친 두 마리만 살아남아요. 할 일을 끝내면 물이 다시 맑아져요.</p>
+      <p><b>마감</b>(따로 안 정하면 추가 후 1시간)이 지난 할 일이 있으면 물이 바닥부터 초록색으로 오염돼요. 물고기는 위쪽 맑은 물로 도망치지만, 오염이 50%를 넘으면 하나씩 죽고 66%가 되면 위로 도망친 두 마리만 살아남아요. 할 일을 끝내면 물이 다시 맑아져요.</p>
     </div>
   </div>
 
   <ul id="list"></ul>
+
+  <div id="duePop" hidden>
+    <div id="dpTitle"></div>
+    <div class="dp-chips">
+      <button data-q="1h">+1시간</button>
+      <button data-q="3h">+3시간</button>
+      <button data-q="today18">오늘 18시</button>
+      <button data-q="tom9">내일 9시</button>
+      <button data-q="week">1주 후</button>
+    </div>
+    <div class="dp-inputs">
+      <input type="date" id="dpDate">
+      <input type="time" id="dpTime">
+    </div>
+    <div id="dpNow"></div>
+    <div class="dp-actions">
+      <button id="dpReset">기본으로 (추가 후 1시간)</button>
+      <button id="dpDone">완료</button>
+    </div>
+  </div>
   <div id="empty">남은 할 일이 없어요</div>
 
   <div id="base" class="drag">
