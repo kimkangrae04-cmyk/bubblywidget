@@ -147,6 +147,14 @@
   window.bubbly.onPinChanged(setPin);
   document.getElementById('hide').addEventListener('click', () => window.bubbly.hide());
 
+  // 미니 위젯에서 추가된 할 일
+  window.bubbly.onTodoAdded((todo) => {
+    if (todos.some((t) => t.id === todo.id)) return;
+    todos.push(todo);
+    list.append(makeItem(todo, true));
+    refreshMeta();
+  });
+
   todos.forEach((t) => list.append(makeItem(t, false)));
   refreshMeta();
   setInterval(refreshPollution, 30 * 1000);

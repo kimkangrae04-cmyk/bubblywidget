@@ -4,8 +4,11 @@ const fs = require('fs');
 
 const WIN_W = 340;
 const WIN_H = 580;
+const MINI_W = 300;
+const MINI_H = 84;
 
 let win = null;
+let mini = null;
 let tray = null;
 let state = { todos: [], bounds: null, alwaysOnTop: false };
 let saveTimer = null;
@@ -54,15 +57,58 @@ function setAlwaysOnTop(on) {
   buildTrayMenu();
 }
 
+// 큰 수족관을 숨기면 마우스가 있는 모니터 오른쪽 아래에 미니 입력 위젯을 띄운다
+function showMini() {
+  if (!mini) {
+    mini = new BrowserWindow({
+      width: MINI_W,
+      height: MINI_H,
+      show: false,
+      frame: false,
+      transparent: true,
+      resizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      skipTaskbar: true,
+      hasShadow: false,
+      alwaysOnTop: true,
+      backgroundColor: '#00000000',
+      icon: path.join(__dirname, 'assets', 'icon.png'),
+      webPreferences: { preload: path.join(__dirname, 'preload.js') },
+    });
+    mini.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
+  }
+  const a = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+  mini.setBounds({ x: a.x + a.width - MINI_W - 8, y: a.y + a.height - MINI_H - 4, width: MINI_W, height: MINI_H });
+  mini.show();
+  mini.focus();
+  mini.webContents.send('focus-input');
+}
+
+function showMain() {
+  if (mini) mini.hide();
+  win.show();
+  win.focus();
+}
+
+function hideMain() {
+  win.hide();
+  showMini();
+}
+
 function toggleWindow() {
-  if (win.isVisible()) win.hide();
-  else { win.show(); win.focus(); }
+  if (win.isVisible()) hideMain();
+  else showMain();
+}
+
+function broadcastTodos() {
+  if (mini) mini.webContents.send('todos', state.todos);
 }
 
 function buildTrayMenu() {
   if (!tray) return;
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '위젯 보이기 / 숨기기', click: toggleWindow },
+    { label: '큰 수족관 / 미니 위젯 전환', click: toggleWindow },
     { type: 'separator' },
     { label: '항상 위에 표시', type: 'checkbox', checked: state.alwaysOnTop, click: (i) => setAlwaysOnTop(i.checked) },
     { label: 'Windows 시작 시 실행', type: 'checkbox', checked: getAutoStart(), click: (i) => setAutoStart(i.checked) },
@@ -99,7 +145,7 @@ function createWindow() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (win) { win.show(); win.focus(); } });
+  app.on('second-instance', () => { if (win) showMain(); });
 
   app.whenReady().then(() => {
     loadState();
@@ -114,6 +160,18 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 ipcMain.handle('state:get', () => ({ todos: state.todos, alwaysOnTop: state.alwaysOnTop }));
-ipcMain.on('todos:set', (_e, todos) => { state.todos = todos; saveState(); });
-ipcMain.on('win:hide', () => win.hide());
+ipcMain.on('todos:set', (_e, todos) => {
+  state.todos = todos;
+  saveState();
+  broadcastTodos();
+});
+ipcMain.on('todos:add', (_e, text) => {
+  const todo = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text, created: Date.now() };
+  state.todos.push(todo);
+  saveState();
+  win.webContents.send('todo-added', todo);
+  broadcastTodos();
+});
+ipcMain.on('win:hide', hideMain);
+ipcMain.on('mini:expand', showMain);
 ipcMain.on('win:toggle-pin', () => setAlwaysOnTop(!state.alwaysOnTop));

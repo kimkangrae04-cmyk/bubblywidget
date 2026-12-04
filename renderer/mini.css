@@ -1,0 +1,78 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: 300px;
+  height: 84px;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Segoe UI", "Malgun Gothic", sans-serif;
+  user-select: none;
+}
+
+#tube { position: absolute; inset: 0; width: 300px; height: 84px; }
+
+.drag { -webkit-app-region: drag; }
+
+/* 왼쪽 금속 마개: 남은 개수 */
+#count {
+  position: absolute;
+  left: 14px; top: 28px;
+  width: 36px; height: 28px;
+  display: grid;
+  place-items: center;
+  color: #9fe6ff;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px rgba(90, 210, 255, 0.6);
+  cursor: grab;
+}
+#count.bump { animation: bump 0.4s ease-out; }
+@keyframes bump {
+  40% { transform: scale(1.35); color: #fff; }
+}
+
+#newTodo {
+  position: absolute;
+  left: 62px; top: 29px;
+  width: 176px; height: 26px;
+  padding: 0 12px;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: linear-gradient(rgba(0, 25, 40, 0.45), rgba(0, 25, 40, 0.3));
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.1);
+  color: #eefaff;
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: box-shadow 0.2s;
+}
+#newTodo::placeholder { color: rgba(210, 240, 250, 0.55); }
+#newTodo:focus {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(150, 230, 255, 0.45), 0 0 12px rgba(90, 200, 255, 0.3);
+}
+
+/* 오른쪽 금속 마개: 큰 수족관 열기 */
+#expand {
+  position: absolute;
+  left: 254px; top: 30px;
+  width: 26px; height: 26px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+#expand svg {
+  width: 14px; height: 14px;
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.15s;
+}
+#expand:hover { background: rgba(255, 255, 255, 0.08); }
+#expand:hover svg { stroke: #bff0ff; }

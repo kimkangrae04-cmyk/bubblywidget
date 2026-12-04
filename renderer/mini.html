@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'">
+  <title>Bubbly Mini</title>
+  <link rel="stylesheet" href="mini.css">
+</head>
+<body>
+  <canvas id="tube"></canvas>
+  <div id="count" class="drag" title="남은 할 일">0</div>
+  <input id="newTodo" type="text" maxlength="80" placeholder="+ 할 일을 적고 Enter" spellcheck="false" autocomplete="off">
+  <button id="expand" title="큰 수족관 열기">
+    <svg viewBox="0 0 24 24"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>
+  </button>
+  <script src="mini.js"></script>
+</body>
+</html>
