@@ -18,13 +18,16 @@
 
   let todos = [];
   let pollution = 0, pollutionTarget = 0;
-  const OVERDUE_MS = 60 * 60 * 1000;
+  let tint = 0, tintTarget = 0;
 
-  // 큰 수족관과 같은 규칙: 마감(기본: 추가 후 1시간)이 지난 할 일 비율
+  // 큰 수족관과 같은 규칙(health.js): 마감이 지난 할 일 비율만큼 바닥부터 썩고,
+  // 아직 안 지난 할 일도 마감이 다가올수록 물이 조금씩 탁해진다
   function refresh(bump) {
-    const now = Date.now();
-    const overdue = todos.filter((t) => now >= (t.due ?? t.created + OVERDUE_MS)).length;
-    pollutionTarget = todos.length ? overdue / todos.length : 0;
+    const hs = window.bubblyHealth.layers(todos);
+    const failed = hs.filter((h) => h.failed).length;
+    pollutionTarget = hs.length ? failed / hs.length : 0;
+    const pending = hs.filter((h) => !h.failed);
+    tintTarget = pending.length ? Math.max(...pending.map((h) => h.dirt)) : 0;
     if (count.textContent !== String(todos.length) && bump) {
       count.classList.remove('bump');
       void count.offsetWidth;
@@ -37,8 +40,9 @@
   todos = initial || [];
   refresh(false);
   pollution = pollutionTarget;
+  tint = tintTarget;
   window.bubbly.onTodos((t) => { todos = t; refresh(true); });
-  setInterval(() => refresh(false), 30 * 1000);
+  setInterval(() => refresh(false), 5 * 1000);
 
   const focusInput = () => input.focus();
   window.bubbly.onFocusInput(focusInput);
@@ -74,6 +78,7 @@
 
   function update(dt) {
     pollution += (pollutionTarget - pollution) * 0.01 * dt;
+    tint += (tintTarget - tint) * 0.01 * dt;
     stoneTimer -= dt;
     if (stoneTimer <= 0) {
       stoneTimer = rand(6, 16);
@@ -97,7 +102,8 @@
     }
     fish.flip += (0 - fish.flip) * 0.06 * dt;
     fish.face += (fish.dir - fish.face) * 0.1 * dt;
-    fish.x += fish.dir * 0.45 * dt * Math.abs(fish.face);
+    // 물이 탁해질수록 힘이 빠져 느려진다
+    fish.x += fish.dir * 0.45 * (1 - 0.6 * tint) * dt * Math.abs(fish.face);
     if ((fish.x > X1 - 14 && fish.dir > 0) || (fish.x < X0 + 14 && fish.dir < 0)) fish.dir *= -1;
     fish.phase += 0.25 * dt;
     // 물이 오염되면 위쪽 맑은 물로 피한다
@@ -110,7 +116,8 @@
     ctx.translate(fish.x, fish.y + Math.sin(t * (fish.dead ? 0.5 : 1.3)) * 0.8);
     // flip 0→1: 몸이 뒤집혀 배가 위로
     ctx.scale(fish.face * 0.8, 0.8 * (1 - 2 * fish.flip));
-    if (fish.flip > 0.01) ctx.filter = `saturate(${1 - fish.flip * 0.6}) sepia(${fish.flip * 0.45}) brightness(${1 - fish.flip * 0.15})`;
+    const sick = Math.max(fish.flip, tint * 0.6);
+    if (sick > 0.01) ctx.filter = `saturate(${1 - sick * 0.6}) sepia(${sick * 0.45}) brightness(${1 - sick * 0.15})`;
     const wag = fish.dead ? 0 : Math.sin(fish.phase) * 0.35;
     ctx.save();
     ctx.translate(-9, 0);
@@ -242,6 +249,13 @@
     ctx.globalCompositeOperation = 'source-over';
 
     if (fish.flip < 0.5) drawFish(t);
+
+    // 마감이 다가오는 할 일 때문에 조금씩 탁해진 물
+    if (tint > 0.01) {
+      const r = Math.round(70 + 30 * tint), g = Math.round(118 - 25 * tint), b = Math.round(48 - 25 * tint);
+      ctx.fillStyle = `rgba(${r},${g},${b},${(0.7 * Math.pow(tint, 0.85)).toFixed(3)})`;
+      ctx.fillRect(X0, waterTop, X1 - X0, Y1 - waterTop);
+    }
 
     // 오염된 물
     if (pollution > 0.003) {

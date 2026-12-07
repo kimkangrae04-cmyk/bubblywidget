@@ -161,73 +161,123 @@
   // ── 물고기 ───────────────────────────────────────
   const tetra = { top: '#3d5a6c', mid: '#b9d4de', belly: '#e9f1f3', stripe: '#3ff2ff', red: '#ff2b3a', fin: 'rgba(200,230,240,0.45)', size: 1.05 };
   const platy = { top: '#e8611c', mid: '#ff9a3c', belly: '#ffd7a0', stripe: null, red: null, fin: 'rgba(255,140,60,0.75)', size: 1.45 };
-  const fish = [tetra, tetra, tetra, tetra, platy, platy].map((kind) => ({
-    ...kind,
-    x: rand(L + 40, R - 40),
-    y: rand(waterY + 50, gravelY - 40),
-    ty: rand(waterY + 50, gravelY - 40),
-    z: Math.random(),
-    dir: Math.random() < 0.5 ? -1 : 1,
-    face: 1,
-    speed: kind === platy ? rand(0.35, 0.55) : rand(0.55, 0.9),
-    phase: rand(0, TAU),
-  }));
-  fish.forEach((f) => (f.face = f.dir));
+  // 할 일 하나에 물고기 한 마리. 할 일이 없으면 두 마리가 한가롭게 헤엄친다.
+  const fish = [];
+  const kindOf = (id) => {
+    let h = 0;
+    for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return h % 3 === 0 ? platy : tetra;
+  };
+  function makeFish(id, kind, y) {
+    return {
+      ...kind, kind, id,
+      x: rand(L + 40, R - 40),
+      y, ty: y,
+      z: Math.random(),
+      dir: Math.random() < 0.5 ? -1 : 1,
+      face: 1,
+      speed: kind === platy ? rand(0.35, 0.55) : rand(0.55, 0.9),
+      phase: rand(0, TAU),
+      dead: false, flip: 0, dirt: 0, layer: -1, leaving: false, alpha: 1, ambient: false,
+    };
+  }
 
-  // ── 오염 ─────────────────────────────────────────
-  // 0~1: 수조 물 높이 중 바닥부터 오염된 비율
-  let pollution = 0, pollutionTarget = 0, pollutionInit = false;
-  const DIE_FROM = 0.5, DIE_ALL = 0.66;
+  // ── 물 층과 오염 ─────────────────────────────────────
+  // 물을 할 일 수만큼 층으로 나눈다. 아래층부터 실패한 할 일 → 마감이 가까운 할 일 순서.
+  // 각 층은 그 할 일의 마감이 다가올수록 조금씩 탁해지고, 마감이 지나면 완전히 썩는다.
+  let layers = [];              // 아래층부터 [{ id, dirt(부드럽게 따라가는 값), target, failed }]
+  const dirtNow = new Map();    // id → 지금 화면의 탁한 정도
+  let pollution = 0, pollutionTarget = 0, ready = false;
   const pollutionY = () => botY - pollution * (botY - waterY);
+  const layerH = () => (botY - waterY) / Math.max(1, layers.length);
 
-  // 몇 마리는 위쪽 맑은 물로 도망쳐 살아남고, 나머지는 죽는 오염도를
-  // 50%~66% 사이로 흩어 놓아 하나씩 쓰러지게 한다
-  const SURVIVORS = 2;
-  fish
-    .map((f) => [Math.random(), f])
-    .sort((a, b) => a[0] - b[0])
-    .forEach(([, f], i, arr) => {
-      const victims = arr.length - SURVIVORS;
-      f.deathAt = i < victims ? DIE_FROM + (DIE_ALL - DIE_FROM) * (i / (victims - 1)) : Infinity;
-      f.dead = false;
-      f.flip = 0;
-    });
-
-  // 죽은 물고기는 오염된 물 속에 가라앉아 있다
-  const deadSpot = () => rand(Math.min(gravelY - 10, pollutionY() + 18), gravelY - 8);
+  // 층 i의 헤엄칠 범위 (너무 얇으면 조금 넓힌다)
+  function band(i) {
+    const h = layerH();
+    let top = botY - (i + 1) * h, bottom = botY - i * h;
+    top = Math.max(top, waterY + 34);
+    bottom = Math.min(bottom, gravelY - 12);
+    if (bottom - top < 26) {
+      const mid = Math.min(gravelY - 25, Math.max(waterY + 47, (top + bottom) / 2));
+      top = mid - 13; bottom = mid + 13;
+    }
+    return [top, bottom];
+  }
 
   const algae = Array.from({ length: 70 }, () => ({
     x: rand(L + 6, R - 6), u: Math.random(), r: rand(0.6, 1.8), p: rand(0, TAU),
   }));
 
-  // todos.js가 호출: 1시간 지난 할 일 비율
-  window.tankSetPollution = (f) => {
-    pollutionTarget = Math.min(1, Math.max(0, f));
-    if (!pollutionInit) {
-      pollutionInit = true;
-      pollution = pollutionTarget;
-      fish.forEach((fi) => {
-        fi.dead = pollution >= fi.deathAt;
-        fi.flip = fi.dead ? 1 : 0;
-        if (fi.dead) fi.y = fi.deadY = deadSpot();
+  // todos.js가 호출: bubblyHealth.layers() 결과 (아래층부터)
+  window.tankSetTodos = (list) => {
+    const first = !ready;
+    ready = true;
+    layers = list.map((h) => {
+      if (!dirtNow.has(h.id) || first) dirtNow.set(h.id, h.dirt);
+      return { id: h.id, target: h.dirt, failed: h.failed };
+    });
+    const ids = new Set(list.map((h) => h.id));
+    for (const id of [...dirtNow.keys()]) if (!ids.has(id)) dirtNow.delete(id);
+
+    const failed = list.filter((h) => h.failed).length;
+    pollutionTarget = list.length ? failed / list.length : 0;
+    if (first) pollution = pollutionTarget;
+
+    // 끝내거나 지운 할 일의 물고기는 위로 헤엄쳐 사라진다
+    for (const f of fish) if (!f.leaving && (f.ambient ? list.length > 0 : !ids.has(f.id))) f.leaving = true;
+
+    // 새 할 일의 물고기: 처음 켤 때는 제자리에, 새로 추가하면 수면에서 첨벙 들어온다
+    layers.forEach((l, i) => {
+      if (fish.some((f) => f.id === l.id && !f.leaving)) return;
+      const [top, bottom] = band(i);
+      const f = makeFish(l.id, kindOf(l.id), first ? rand(top, bottom) : waterY + 8);
+      if (!first) {
+        f.ty = rand(top, bottom);
+        for (let k = 0; k < 10; k++) addBubble(f.x + rand(-12, 12), waterY + rand(4, 14), rand(1, 3), rand(-0.4, 0.4), rand(-1, -0.2));
+      }
+      if (first && l.failed) { f.dead = true; f.flip = 1; f.y = f.deadY = deadSpot(i); }
+      fish.push(f);
+    });
+
+    if (!list.length && !fish.some((f) => f.ambient && !f.leaving)) {
+      [tetra, platy].forEach((k, n) => {
+        const f = makeFish('ambient' + n, k, rand(waterY + 60, gravelY - 50));
+        f.ambient = true;
+        if (!first) { f.alpha = 0; }
+        fish.push(f);
       });
     }
   };
 
-  function cleanRange() {
-    const top = waterY + 34;
-    const bottom = Math.min(gravelY - 30, pollutionY() - 18);
-    return [top, Math.max(top, bottom)];
+  // 죽은 물고기는 자기 층(썩은 물) 안에 가라앉아 있다
+  function deadSpot(i) {
+    const [top, bottom] = band(i);
+    return rand(Math.max(top, Math.min(gravelY - 14, pollutionY() + 14)), Math.min(bottom, gravelY - 6));
   }
 
   function updateFish(f, dt) {
-    if (!f.dead && pollution >= f.deathAt) {
+    const i = f.ambient ? -1 : layers.findIndex((l) => l.id === f.id);
+    const layer = i >= 0 ? layers[i] : null;
+    f.dirt = layer ? dirtNow.get(layer.id) ?? 0 : 0;
+
+    if (f.leaving) {
+      // 수면으로 올라가며 사라진다
+      f.dead = false;
+      f.flip += (0 - f.flip) * 0.08 * dt;
+      f.y += (waterY + 6 - f.y) * 0.035 * dt;
+      f.x += f.dir * f.speed * 1.6 * dt;
+      f.alpha -= 0.018 * dt;
+      return;
+    }
+    if (f.alpha < 1) f.alpha = Math.min(1, f.alpha + 0.02 * dt);
+
+    if (layer && !f.dead && layer.failed) {
       f.dead = true;
-      f.deadY = deadSpot();
-    } else if (f.dead && pollution < f.deathAt - 0.03) f.dead = false;
+      f.deadY = deadSpot(i);
+    } else if (f.dead && (!layer || !layer.failed)) f.dead = false;
 
     if (f.dead) {
-      // 배를 위로 하고 오염된 물 속에서 천천히 흔들린다
+      // 배를 위로 하고 썩은 물 속에서 천천히 흔들린다
       f.flip += (1 - f.flip) * 0.04 * dt;
       f.face += ((f.face >= 0 ? 1 : -1) - f.face) * 0.1 * dt;
       f.y += (f.deadY + Math.sin(performance.now() / 1800 + f.phase) * 2 - f.y) * 0.01 * dt;
@@ -236,16 +286,42 @@
     }
     f.flip += (0 - f.flip) * 0.06 * dt;
 
-    const [top, bottom] = cleanRange();
+    const [top, bottom] = layer ? band(i) : [waterY + 34, Math.max(waterY + 60, Math.min(gravelY - 30, pollutionY() - 18))];
     if (f.ty > bottom || f.ty < top) f.ty = rand(top, bottom);
-    const fleeing = f.y > bottom + 2;
+    // 물이 탁해질수록 힘이 빠져 느려진다
+    const weak = 1 - 0.6 * f.dirt;
+    const outside = f.y > bottom + 4 || f.y < top - 4;
     f.face += (f.dir - f.face) * 0.1 * dt;
-    f.x += f.dir * f.speed * dt * Math.abs(f.face) * (fleeing ? 2.4 : 1);
-    f.y += (f.ty - f.y) * (fleeing ? 0.05 : 0.008) * dt + Math.sin(performance.now() / 700 + f.phase) * 0.05;
+    f.x += f.dir * f.speed * weak * dt * Math.abs(f.face) * (outside ? 1.6 : 1);
+    f.y += (f.ty - f.y) * (outside ? 0.03 : 0.008) * dt + Math.sin(performance.now() / 700 + f.phase) * 0.05 * weak;
     const margin = 30 + (1 - f.z) * 14;
     if ((f.x > R - margin && f.dir > 0) || (f.x < L + margin && f.dir < 0) || Math.random() < 0.0015 * dt) f.dir *= -1;
     if (Math.random() < 0.006 * dt) f.ty = rand(top, bottom);
     f.z = Math.min(1, Math.max(0, f.z + rand(-0.01, 0.01)));
+  }
+
+  // 층마다 탁한 정도만큼 물빛이 초록·갈색으로 변한다
+  function drawTint() {
+    if (!layers.length) return;
+    const n = layers.length;
+    const g = ctx.createLinearGradient(0, botY + ry, 0, waterY - ry);
+    const span = botY + ry - (waterY - ry);
+    const off = (y) => Math.min(1, Math.max(0, (botY + ry - y) / span));
+    let any = false;
+    layers.forEach((l, i) => {
+      const d = dirtNow.get(l.id) ?? 0;
+      if (d > 0.01) any = true;
+      // 탁할수록 초록 → 누런 갈색
+      const r = Math.round(70 + 30 * d), gr = Math.round(118 - 25 * d), b = Math.round(48 - 25 * d);
+      const c = `rgba(${r},${gr},${b},${(0.82 * Math.pow(d, 0.85)).toFixed(3)})`;
+      const h = (botY - waterY) / n;
+      const y0 = botY - i * h, y1 = botY - (i + 1) * h;
+      g.addColorStop(off(i === 0 ? botY + ry : y0 - h * 0.2), c);
+      g.addColorStop(off(i === n - 1 ? waterY - ry : y1 + h * 0.2), c);
+    });
+    if (!any) return;
+    ctx.fillStyle = g;
+    ctx.fillRect(L, waterY - ry, rx * 2, botY - waterY + ry * 2);
   }
 
   function drawPollution(t) {
@@ -292,9 +368,11 @@
     ctx.translate(f.x, f.y);
     // flip 0→1: 몸이 뒤집혀 배가 위로
     ctx.scale(f.face * s, s * (1 - 2 * f.flip));
-    ctx.globalAlpha = 0.6 + 0.4 * f.z;
-    if (f.flip > 0.01) ctx.filter = `saturate(${1 - f.flip * 0.6}) sepia(${f.flip * 0.45}) brightness(${1 - f.flip * 0.15})`;
-    const wag = f.dead ? 0 : Math.sin(t * (6 + f.speed * 6) + f.phase) * 0.35;
+    ctx.globalAlpha = (0.6 + 0.4 * f.z) * Math.max(0, f.alpha);
+    // 죽으면 탁하게, 물이 탁해질수록 기운 없이 빛이 바랜다
+    const sick = Math.max(f.flip, f.dirt * 0.6);
+    if (sick > 0.01) ctx.filter = `saturate(${1 - sick * 0.6}) sepia(${sick * 0.45}) brightness(${1 - sick * 0.15})`;
+    const wag = f.dead ? 0 : Math.sin(t * (6 + f.speed * 6) * (1 - 0.5 * f.dirt) + f.phase) * 0.35;
 
     // 꼬리
     ctx.save();
@@ -522,6 +600,7 @@
     }
     alive.filter((f) => f.z >= 0.5).forEach((f) => drawFish(f, t));
     front.forEach((p) => drawPlant(p, t));
+    drawTint();
     drawPollution(t);
     // 죽은 물고기는 탁한 물 위에 그려 잘 보이게 한다 (색은 drawFish에서 탁하게)
     fish.filter((f) => f.flip >= 0.5).forEach((f) => drawFish(f, t));
@@ -653,8 +732,13 @@
     const dt = Math.min(ts - last, 100) / 16.67;
     last = ts;
     pollution += (pollutionTarget - pollution) * 0.004 * dt;
+    for (const l of layers) {
+      const d = dirtNow.get(l.id) ?? l.target;
+      dirtNow.set(l.id, d + (l.target - d) * 0.01 * dt);
+    }
     updateBubbles(dt);
     fish.forEach((f) => updateFish(f, dt));
+    for (let i = fish.length - 1; i >= 0; i--) if (fish[i].leaving && fish[i].alpha <= 0) fish.splice(i, 1);
     draw(ts / 1000);
   }
   requestAnimationFrame(frame);

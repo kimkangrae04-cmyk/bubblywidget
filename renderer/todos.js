@@ -1,4 +1,4 @@
-// 할 일 목록: 추가 / 거품 클릭 → 마감 설정·완료 / 삭제 / 더블클릭 수정
+// 할 일 목록: 추가 / 거품 클릭 → 마감 설정·삭제 / × 삭제 / 더블클릭 수정
 (async () => {
   const list = document.getElementById('list');
   const input = document.getElementById('newTodo');
@@ -17,9 +17,8 @@
     save();
   }
 
-  const HOUR = 60 * 60 * 1000;
-  // 마감을 따로 정하지 않으면 추가하고 1시간 뒤가 마감
-  const dueOf = (t) => t.due ?? t.created + HOUR;
+  // 마감을 따로 정하지 않으면 추가하고 1시간 뒤가 마감 (health.js)
+  const { HOUR, dueOf } = window.bubblyHealth;
 
   const pad = (n) => String(n).padStart(2, '0');
   const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -41,10 +40,9 @@
     return h < 24 ? `${h}시간` : `${Math.floor(h / 24)}일`;
   }
 
-  // 오염 비율 = 마감이 지난 할 일 수 / 전체 할 일 수
+  // 물 상태: 할 일마다 마감이 다가올수록 그 층의 물이 탁해지고, 마감이 지나면 그 층이 썩고 물고기가 죽는다
   function refreshPollution() {
     const now = Date.now();
-    let overdue = 0;
     for (const li of list.children) {
       const todo = todos.find((t) => t.id === li.dataset.id);
       if (!todo) continue;
@@ -54,7 +52,6 @@
       li.classList.toggle('overdue', late);
       li.classList.toggle('scheduled', !late && todo.due != null);
       if (late) {
-        overdue++;
         // 마감 직후 → 0, 하루 지나면 1 (로그 스케일로 이끼가 점점 짙어진다)
         const hours = (now - due) / HOUR;
         li.style.setProperty('--age', Math.min(1, Math.log1p(hours) / Math.log(25)).toFixed(3));
@@ -63,7 +60,7 @@
         badge.textContent = `~${fmtWhen(due)}`;
       }
     }
-    window.tankSetPollution(todos.length ? overdue / todos.length : 0);
+    window.tankSetTodos(window.bubblyHealth.layers(todos, now));
     if (popTodo) fillPop();
   }
 
@@ -230,12 +227,14 @@
     save();
     refreshPollution();
   });
-  document.getElementById('dpDone').addEventListener('click', () => {
+  // 창 아래 '삭제': 이 할 일을 지운다 (거품이 되어 사라지고, 물고기는 위로 헤엄쳐 떠난다)
+  document.getElementById('dpDelete').addEventListener('click', () => {
     const li = popLi;
     const id = popTodo.id;
     closePop();
     complete(id, li);
   });
+  document.getElementById('dpClose').addEventListener('click', closePop);
 
   document.addEventListener('mousedown', (e) => {
     if (popTodo && !pop.contains(e.target) && !e.target.closest('.check')) closePop();
@@ -271,5 +270,6 @@
 
   todos.forEach((t) => list.append(makeItem(t, false)));
   refreshMeta();
-  setInterval(refreshPollution, 30 * 1000);
+  // 물빛이 조금씩 변하도록 자주 다시 계산한다 (가벼운 계산)
+  setInterval(refreshPollution, 5 * 1000);
 })();

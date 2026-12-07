@@ -1,0 +1,49 @@
+# main 에 올릴 때 package.json 버전의 릴리스가 아직 없으면
+# 윈도우 zip(BubblyWidget-버전-win-x64.zip)을 만들어 GitHub Releases 에 올린다.
+# 설치된 위젯은 이 zip 으로 스스로 업데이트한다(updater.js).
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 버전 확인
+        id: ver
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.ver.outputs.exists == 'false'
+        run: npm ci
+      - if: steps.ver.outputs.exists == 'false'
+        run: npx electron-builder --win zip --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - if: steps.ver.outputs.exists == 'false'
+        name: 릴리스 올리기
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="${{ steps.ver.outputs.version }}"
+          gh release create "v$v" "dist/BubblyWidget-$v-win-x64.zip" --title "v$v" --notes "$(git log -1 --pretty=%B)"
