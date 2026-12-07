@@ -46,6 +46,12 @@
     for (const li of list.children) {
       const todo = todos.find((t) => t.id === li.dataset.id);
       if (!todo) continue;
+      li.classList.toggle('pinned', !!todo.pinned);
+      if (todo.pinned) {
+        // 핀 고정: 마감 없음
+        li.classList.remove('overdue', 'scheduled');
+        continue;
+      }
       const due = dueOf(todo);
       const late = now >= due;
       const badge = li.querySelector('.age');
@@ -60,7 +66,7 @@
         badge.textContent = `~${fmtWhen(due)}`;
       }
     }
-    window.tankSetTodos(window.bubblyHealth.layers(todos, now));
+    window.tankSetTodos(window.bubblyHealth.layers(todos, now), todos.filter((t) => t.pinned).map((t) => t.id));
     if (popTodo) fillPop();
   }
 
@@ -99,6 +105,12 @@
     const age = document.createElement('span');
     age.className = 'age';
 
+    const tpin = document.createElement('button');
+    tpin.className = 'tpin';
+    tpin.title = todo.pinned ? '핀 해제' : '핀 고정 (마감 없음)';
+    tpin.innerHTML = '<svg viewBox="0 0 24 24"><path d="M15 3l6 6-3 1-4 4 1 4-2 2-4-4-5 5-1-1 5-5-4-4 2-2 4 1 4-4z"/></svg>';
+    tpin.addEventListener('click', () => togglePinned(todo));
+
     const del = document.createElement('button');
     del.className = 'del';
     del.title = '삭제';
@@ -111,9 +123,35 @@
       refreshMeta();
     });
 
-    pill.append(check, text, age, del);
+    pill.append(check, text, age, tpin, del);
     li.append(pill);
     return li;
+  }
+
+  // 핀 고정한 할 일은 목록 맨 위에 모은다 (나머지는 추가한 순서)
+  function orderList() {
+    const order = [...todos.filter((t) => t.pinned), ...todos.filter((t) => !t.pinned)];
+    for (const t of order) {
+      const li = list.querySelector(`li[data-id="${t.id}"]`);
+      if (li && !li.classList.contains('popping')) list.append(li);
+    }
+  }
+
+  // 핀 고정: 마감 없음 → 물빛·물고기 죽음에 영향 없음
+  // 핀을 풀면 그때부터 다시 기본 마감(1시간)이 흐른다
+  function togglePinned(todo) {
+    if (todo.pinned) {
+      delete todo.pinned;
+      todo.created = Date.now();
+    } else {
+      todo.pinned = true;
+    }
+    delete todo.due;
+    save();
+    orderList();
+    refreshMeta();
+    const btn = list.querySelector(`li[data-id="${todo.id}"] .tpin`);
+    if (btn) btn.title = todo.pinned ? '핀 해제' : '핀 고정 (마감 없음)';
   }
 
   function startEdit(todo, el) {
@@ -164,10 +202,19 @@
   const dpDate = document.getElementById('dpDate');
   const dpTime = document.getElementById('dpTime');
   const dpNow = document.getElementById('dpNow');
+  const dpPin = document.getElementById('dpPin');
   let popTodo = null;
   let popLi = null;
 
   function fillPop() {
+    pop.classList.toggle('pinned', !!popTodo.pinned);
+    dpPin.textContent = popTodo.pinned ? '핀 해제 (마감 다시 정하기)' : '핀 고정 (마감 없음)';
+    dpTitle.textContent = popTodo.text;
+    if (popTodo.pinned) {
+      dpNow.textContent = '핀 고정한 할 일은 마감이 없고, 물빛과 물고기에 영향을 주지 않아요.';
+      dpNow.classList.remove('late');
+      return;
+    }
     const due = dueOf(popTodo);
     const d = new Date(due);
     dpTitle.textContent = popTodo.text;
@@ -197,6 +244,7 @@
   }
 
   function setDue(ts) {
+    if (popTodo.pinned) return;
     popTodo.due = ts;
     save();
     refreshPollution();
@@ -235,6 +283,10 @@
     complete(id, li);
   });
   document.getElementById('dpClose').addEventListener('click', closePop);
+  dpPin.addEventListener('click', () => {
+    togglePinned(popTodo);
+    fillPop();
+  });
 
   document.addEventListener('mousedown', (e) => {
     if (popTodo && !pop.contains(e.target) && !e.target.closest('.check')) closePop();
@@ -269,6 +321,7 @@
   });
 
   todos.forEach((t) => list.append(makeItem(t, false)));
+  orderList();
   refreshMeta();
   // 물빛이 조금씩 변하도록 자주 다시 계산한다 (가벼운 계산)
   setInterval(refreshPollution, 5 * 1000);

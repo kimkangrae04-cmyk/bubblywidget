@@ -18,8 +18,10 @@
   }
 
   // 아래층부터: 실패한 할 일(오래 지난 것부터) → 마감이 가까운(더 탁한) 할 일 → 여유 있는 할 일
+  // 핀 고정한 할 일은 마감이 없어서 물 층에 들어가지 않는다(물빛·물고기 죽음에 영향 없음)
   function layers(todos, now = Date.now()) {
     return todos
+      .filter((t) => !t.pinned)
       .map((t) => health(t, now))
       .sort((a, b) => (a.failed !== b.failed ? (a.failed ? -1 : 1) : a.failed ? a.due - b.due : b.dirt - a.dirt));
   }

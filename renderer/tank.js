@@ -208,8 +208,9 @@
     x: rand(L + 6, R - 6), u: Math.random(), r: rand(0.6, 1.8), p: rand(0, TAU),
   }));
 
-  // todos.js가 호출: bubblyHealth.layers() 결과 (아래층부터)
-  window.tankSetTodos = (list) => {
+  // todos.js가 호출: bubblyHealth.layers() 결과 (아래층부터) + 핀 고정한 할 일 id
+  // 핀 고정한 할 일의 물고기는 층 없이 맑은 물에서 헤엄치고 죽지 않는다
+  window.tankSetTodos = (list, pinnedIds = []) => {
     const first = !ready;
     ready = true;
     layers = list.map((h) => {
@@ -218,13 +219,22 @@
     });
     const ids = new Set(list.map((h) => h.id));
     for (const id of [...dirtNow.keys()]) if (!ids.has(id)) dirtNow.delete(id);
+    const pinned = new Set(pinnedIds);
+    const total = list.length + pinned.size;
 
     const failed = list.filter((h) => h.failed).length;
     pollutionTarget = list.length ? failed / list.length : 0;
     if (first) pollution = pollutionTarget;
 
     // 끝내거나 지운 할 일의 물고기는 위로 헤엄쳐 사라진다
-    for (const f of fish) if (!f.leaving && (f.ambient ? list.length > 0 : !ids.has(f.id))) f.leaving = true;
+    for (const f of fish) if (!f.leaving && (f.ambient ? total > 0 : !ids.has(f.id) && !pinned.has(f.id))) f.leaving = true;
+
+    for (const id of pinned) {
+      if (fish.some((f) => f.id === id && !f.leaving)) continue;
+      const f = makeFish(id, kindOf(id), first ? rand(waterY + 50, waterY + 140) : waterY + 8);
+      if (!first) f.ty = rand(waterY + 40, waterY + 120);
+      fish.push(f);
+    }
 
     // 새 할 일의 물고기: 처음 켤 때는 제자리에, 새로 추가하면 수면에서 첨벙 들어온다
     layers.forEach((l, i) => {
@@ -239,7 +249,7 @@
       fish.push(f);
     });
 
-    if (!list.length && !fish.some((f) => f.ambient && !f.leaving)) {
+    if (!total && !fish.some((f) => f.ambient && !f.leaving)) {
       [tetra, platy].forEach((k, n) => {
         const f = makeFish('ambient' + n, k, rand(waterY + 60, gravelY - 50));
         f.ambient = true;
