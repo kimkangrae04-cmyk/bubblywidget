@@ -12,7 +12,7 @@
 
   const s = await window.bubbly.getSettings();
   const current = `현재 v${s.version}`;
-  updStatus.textContent = current;
+  updStatus.textContent = s.updateNote || current;
   optAutoUpdate.checked = s.autoUpdate;
   optTop.checked = s.alwaysOnTop;
   optAutoStart.checked = s.autoStart;

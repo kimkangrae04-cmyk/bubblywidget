@@ -55,6 +55,10 @@ async function runUpdate() {
     if (!info.available) return { status: 'latest', current: info.current };
     if (!app.isPackaged) return { status: 'error', message: `v${info.latest}이 있지만 개발 모드라 git pull로 받아야 해요` };
     updating = true;
+    // 다시 켜졌을 때 버전이 그대로면 실패로 보고 자동 재시도를 멈추기 위해 기록
+    state.pendingUpdate = info.latest;
+    clearTimeout(saveTimer);
+    writeState();
     await installUpdate(info, (percent) => win.webContents.send('update-progress', { percent, latest: info.latest }));
     return { status: 'installing' };
   } catch (e) {
@@ -63,12 +67,28 @@ async function runUpdate() {
   }
 }
 
+// 지난번 업데이트 결과 확인: 버전이 안 바뀌었으면 그 버전은 자동으로 다시 시도하지 않는다
+let lastUpdateNote = null;
+function checkLastUpdate() {
+  const target = state.pendingUpdate;
+  if (!target) return;
+  delete state.pendingUpdate;
+  if (app.getVersion() === target) {
+    delete state.failedUpdate;
+    lastUpdateNote = `v${target}으로 업데이트됐어요`;
+  } else {
+    state.failedUpdate = target;
+    lastUpdateNote = `v${target} 업데이트가 실패했어요. 버튼으로 다시 시도하거나 zip을 직접 받아 주세요`;
+  }
+  saveState();
+}
+
 // 실행 직후엔 자동 업데이트 설정에 따라 바로 설치, 주기 확인은 ≡에 점만 표시
 async function backgroundCheck(installNow) {
   try {
     const info = await checkForUpdate();
     if (!info.available) return;
-    if (installNow && state.autoUpdate && app.isPackaged) await runUpdate();
+    if (installNow && state.autoUpdate && app.isPackaged && state.failedUpdate !== info.latest) await runUpdate();
     else win.webContents.send('update-available', info.latest);
   } catch {
     // 오프라인 등: 다음 확인 때 다시 시도
@@ -198,6 +218,7 @@ if (!app.requestSingleInstanceLock()) {
     tray.setToolTip('Bubbly 할 일 수족관');
     tray.on('click', toggleWindow);
     buildTrayMenu();
+    checkLastUpdate();
     setTimeout(() => backgroundCheck(true), 5000);
     setInterval(() => backgroundCheck(false), 6 * 60 * 60 * 1000);
   });
@@ -224,6 +245,7 @@ ipcMain.on('win:toggle-pin', () => setAlwaysOnTop(!state.alwaysOnTop));
 
 ipcMain.handle('settings:get', () => ({
   version: app.getVersion(),
+  updateNote: lastUpdateNote,
   autoUpdate: state.autoUpdate,
   alwaysOnTop: state.alwaysOnTop,
   autoStart: getAutoStart(),
